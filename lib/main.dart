@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:wisata_candi_charoline/data/candi_data.dart';
+import 'package:wisata_candi_charoline/screens/home_screen.dart';
 import 'package:wisata_candi_charoline/screens/detail_screen.dart';
 import 'package:wisata_candi_charoline/screens/profile_screen.dart';
 import 'package:wisata_candi_charoline/providers/favorite_provider.dart';
@@ -44,7 +45,7 @@ class MyApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: SearchScreen(),
+      home: Homescreen(),
     );
   }
 }
