@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:encrypt/encrypt.dart' as encrypt;
+import 'package:logger/logger.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/auth_provider.dart';
@@ -13,57 +15,107 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> {
   final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  final Logger _logger = Logger(); // Untuk logging
 
   String _errorText = '';
   bool _isSignedIn = false;
   bool _obscurePassword = true;
 
+  // Fungsi untuk mengambil dan mendekripsi data dari SharedPreferences
+  Future _retrieveAndDecryptDataFromPrefs(SharedPreferences prefs,) async {
+    final encryptedUsername = prefs.getString('username') ?? '';
+    final encryptedPassword = prefs.getString('password') ?? '';
+    final encryptedFullName = prefs.getString('fulname') ?? '';
+    final keyString = prefs.getString('key') ?? '';
+    final ivString = prefs.getString('iv') ?? '';
+
+    if (encryptedUsername.isEmpty ||
+        encryptedPassword.isEmpty ||
+        keyString.isEmpty ||
+        ivString.isEmpty) {
+      return {};
+    }
+
+    final encrypt.Key key = encrypt.Key.fromBase64(keyString);
+    final encrypt.IV iv = encrypt.IV.fromBase64(ivString);
+    final encrypter = encrypt.Encrypter(encrypt.AES(key));
+
+    final decryptedUsername = encrypter.decrypt64(encryptedUsername, iv: iv);
+    final decryptedPassword = encrypter.decrypt64(encryptedPassword, iv: iv);
+    final decryptedFullName = encryptedFullName.isNotEmpty
+        ? encrypter.decrypt64(encryptedFullName, iv: iv)
+        : '';
+
+    // Mengembalikan data terdekripsi
+    return {
+      'username': decryptedUsername,
+      'password': decryptedPassword,
+      'fulname': decryptedFullName,
+    };
+  }
+
   void _signIn() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final String savedUsername = prefs.getString('username') ?? '';
-    final String savedPassword = prefs.getString('password') ?? '';
-    final String savedFullName = prefs.getString('fulname') ?? '';
-    final String enteredUsername = _usernameController.text.trim();
-    final String enteredPassword = _passwordController.text.trim();
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String enteredUsername = _usernameController.text.trim();
+      final String enteredPassword = _passwordController.text.trim();
 
-    if (enteredUsername.isEmpty || enteredPassword.isEmpty) {
-      setState(() {
-        _errorText = 'Nama pengguna dan kata sandi harus diisi.';
-      });
-      return;
-    }
+      _logger.d('Sign in attempt');
 
-    if (savedUsername.isEmpty || savedPassword.isEmpty) {
-      setState(() {
-        _errorText = 'Pengguna belum terdaftar. Silakan daftar terlebih dahulu.';
-      });
-      return;
-    }
-
-    if (enteredUsername == savedUsername && enteredPassword == savedPassword) {
-      await prefs.setBool('isSignedIn', true);
-
-      setState(() {
-        _errorText = '';
-        _isSignedIn = true;
-      });
-
-      // Memperbarui status login di AuthProvider agar ProfileScreen ikut berubah
-      if (mounted) {
-        context.read<AuthProvider>().signIn(savedUsername);
-      }
-
-      // Pemanggilan untuk menghapus semua halaman dalam tumpukan navigasi
-      // Sign in berhasil, navigasikan ke layar utama
-      if (mounted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
+      if (enteredUsername.isEmpty || enteredPassword.isEmpty) {
+        setState(() {
+          _errorText = 'Nama pengguna dan kata sandi harus diisi.';
         });
+        _logger.e('Username and password cannot be empty');
+        return;
       }
-    } else {
-      setState(() {
-        _errorText = 'Nama pengguna atau kata sandi salah.';
-      });
+
+      final Map<String, String> data =
+      await _retrieveAndDecryptDataFromPrefs(prefs);
+
+      if (data.isEmpty) {
+        setState(() {
+          _errorText =
+          'Pengguna belum terdaftar. Silakan daftar terlebih dahulu.';
+        });
+        _logger.e('No stored credentials found');
+        return;
+      }
+
+      final String savedUsername = data['username'] ?? '';
+      final String savedPassword = data['password'] ?? '';
+
+      if (enteredUsername == savedUsername &&
+          enteredPassword == savedPassword) {
+        await prefs.setBool('isSignedIn', true);
+
+        setState(() {
+          _errorText = '';
+          _isSignedIn = true;
+        });
+
+        _logger.d('Sign in succeeded');
+
+        // Memperbarui status login di AuthProvider agar ProfileScreen ikut berubah
+        if (mounted) {
+          context.read<AuthProvider>().signIn(savedUsername);
+        }
+
+        // Pemanggilan untuk menghapus semua halaman dalam tumpukan navigasi
+        // Sign in berhasil, navigasikan ke layar utama
+        if (mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
+          });
+        }
+      } else {
+        setState(() {
+          _errorText = 'Nama pengguna atau kata sandi salah.';
+        });
+        _logger.e('Username or password is incorrect');
+      }
+    } catch (e) {
+      _logger.e('An error occurred: $e');
     }
   }
 

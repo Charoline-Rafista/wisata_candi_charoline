@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wisata_candi_charoline/providers/auth_provider.dart';
@@ -25,17 +26,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _loadUserData() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final bool signedIn = prefs.getBool('isSignedIn') ?? false;
-    final String savedUsername = prefs.getString('username') ?? '';
-    final String savedFullName = prefs.getString('fulname') ?? '';
+    final String encryptedUsername = prefs.getString('username') ?? '';
+    final String encryptedFullName = prefs.getString('fulname') ?? '';
+    final String keyString = prefs.getString('key') ?? '';
+    final String ivString = prefs.getString('iv') ?? '';
+
+    String decryptedUsername = '';
+    String decryptedFullName = '';
+
+    if (signedIn &&
+        encryptedUsername.isNotEmpty &&
+        keyString.isNotEmpty &&
+        ivString.isNotEmpty) {
+      final encrypt.Key key = encrypt.Key.fromBase64(keyString);
+      final encrypt.IV iv = encrypt.IV.fromBase64(ivString);
+      final encrypter = encrypt.Encrypter(encrypt.AES(key));
+
+      decryptedUsername = encrypter.decrypt64(encryptedUsername, iv: iv);
+      if (encryptedFullName.isNotEmpty) {
+        decryptedFullName = encrypter.decrypt64(encryptedFullName, iv: iv);
+      }
+    }
 
     setState(() {
       isSignedIn = signedIn;
-      username = savedUsername;
-      fullName = savedFullName;
+      username = decryptedUsername;
+      fullName = decryptedFullName;
     });
 
-    if (signedIn && mounted) {
-      context.read<AuthProvider>().signIn(savedUsername);
+    if (signedIn && decryptedUsername.isNotEmpty && mounted) {
+      context.read<AuthProvider>().signIn(decryptedUsername);
     }
   }
 
