@@ -8,6 +8,7 @@ import 'package:wisata_candi_charoline/providers/favorite_provider.dart';
 import 'package:wisata_candi_charoline/providers/auth_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:wisata_candi_charoline/screens/search_screen.dart';
+import 'package:wisata_candi_charoline/screens/sign_up_screen.dart';
 
 void main() {
   runApp(
@@ -46,7 +47,7 @@ class MyApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: SignUpScreen(),
+      home: const SignUpScreen(),
     );
   }
 }
