@@ -1,124 +1,223 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wisata_candi_charoline/providers/auth_provider.dart';
 import 'package:wisata_candi_charoline/providers/favorite_provider.dart';
-import 'package:wisata_candi_charoline/screens/sign_in_screen.dart';
 
-
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
   @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  bool isSignedIn = false;
+  String fullName = '';
+  String username = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserData();
+  }
+
+  Future<void> _loadUserData() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final bool signedIn = prefs.getBool('isSignedIn') ?? false;
+    final String savedUsername = prefs.getString('username') ?? '';
+    final String savedFullName = prefs.getString('fulname') ?? '';
+
+    setState(() {
+      isSignedIn = signedIn;
+      username = savedUsername;
+      fullName = savedFullName;
+    });
+
+    if (signedIn && mounted) {
+      context.read<AuthProvider>().signIn(savedUsername);
+    }
+  }
+
+  void signIn() {
+    Navigator.pushNamed(context, '/signin').then((_) {
+      _loadUserData();
+    });
+  }
+
+  Future<void> signOut() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isSignedIn', false);
+
+    if (mounted) {
+      context.read<AuthProvider>().signOut();
+    }
+
+    setState(() {
+      isSignedIn = false;
+      username = '';
+      fullName = '';
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
     final favoriteCount = context.watch<FavoriteProvider>().count;
+    final auth = context.watch<AuthProvider>();
+    final bool activeSignIn = isSignedIn || auth.isSignedIn;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profil')),
       body: Stack(
         children: [
           Container(
-            height: 180,
+            height: 200,
             width: double.infinity,
             color: Colors.deepPurple,
           ),
-          SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: [
-                  const SizedBox(height: 105),
-                  Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.deepPurple, width: 2),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const CircleAvatar(
-                      radius: 50,
-                      backgroundImage: AssetImage('images/placeholder_image.png'),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  _profileRow(
-                    icon: Icons.lock,
-                    color: Colors.amber,
-                    label: 'Pengguna',
-                    value: auth.isSignedIn ? auth.username : 'Belum Sign In',
-                  ),
-                  const SizedBox(height: 12),
-                  _profileRow(
-                    icon: Icons.person,
-                    color: Colors.blue,
-                    label: 'Nama',
-                    value: auth.isSignedIn ? auth.username : '-',
-                  ),
-                  const SizedBox(height: 12),
-                  _profileRow(
-                    icon: Icons.favorite,
-                    color: Colors.red,
-                    label: 'Favorit',
-                    value: '$favoriteCount',
-                  ),
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    child: auth.isSignedIn
-                        ? ElevatedButton(
-                            onPressed: () {
-                              context.read<AuthProvider>().signOut();
-                              context.read<FavoriteProvider>().clearAll();
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepPurple,
-                              foregroundColor: Colors.white,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                // ProfileHeader (foto profil)
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 200 - 50),
+                    child: Stack(
+                      alignment: Alignment.bottomRight,
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: Colors.deepPurple,
+                              width: 2,
                             ),
-                            child: const Text('Sign Out'),
-                          )
-                        : ElevatedButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const SignInScreen(),
-                                ),
-                              );
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepPurple,
-                              foregroundColor: Colors.white,
-                            ),
-                            child: const Text('Sign In'),
+                            shape: BoxShape.circle,
                           ),
+                          child: const CircleAvatar(
+                            radius: 50,
+                            backgroundImage: AssetImage(
+                              'images/placeholder_image.png',
+                            ),
+                          ),
+                        ),
+                        if (activeSignIn)
+                          IconButton(
+                            onPressed: () {},
+                            icon: Icon(
+                              Icons.camera_alt,
+                              color: Colors.deepPurple[50],
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 20),
+                Divider(color: Colors.deepPurple[100]),
+                const SizedBox(height: 4),
+
+                // ProfileInfo (info pengguna)
+                ProfileInfoItem(
+                  icon: Icons.lock,
+                  label: 'Pengguna',
+                  value: activeSignIn ? username : '',
+                  iconColor: Colors.amber,
+                ),
+                const SizedBox(height: 4),
+                Divider(color: Colors.deepPurple[100]),
+                const SizedBox(height: 4),
+
+                ProfileInfoItem(
+                  icon: Icons.person,
+                  label: 'Nama',
+                  value: activeSignIn ? fullName : '',
+                  showEditIcon: activeSignIn,
+                  onEditPressed: () => debugPrint('Icon edit ditekan'),
+                  iconColor: Colors.blue,
+                ),
+                const SizedBox(height: 4),
+                Divider(color: Colors.deepPurple[100]),
+                const SizedBox(height: 4),
+
+                ProfileInfoItem(
+                  icon: Icons.favorite,
+                  label: 'Favorit',
+                  value: favoriteCount > 0 ? '$favoriteCount' : '',
+                  iconColor: Colors.red,
+                ),
+
+                // ProfileActions (tombol sign in/out)
+                const SizedBox(height: 4),
+                Divider(color: Colors.deepPurple[100]),
+                const SizedBox(height: 20),
+                activeSignIn
+                    ? TextButton(
+                  onPressed: signOut,
+                  child: const Text('Sign Out'),
+                )
+                    : TextButton(
+                  onPressed: signIn,
+                  child: const Text('Sign In'),
+                ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  static Widget _profileRow({
-    required IconData icon,
-    required Color color,
-    required String label,
-    required String value,
-  }) {
+class ProfileInfoItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool showEditIcon;
+  final VoidCallback? onEditPressed;
+  final Color iconColor;
+
+  const ProfileInfoItem({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.showEditIcon = false,
+    this.onEditPressed,
+    required this.iconColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: color),
-        const SizedBox(width: 8),
         SizedBox(
-          width: 85,
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          width: MediaQuery.of(context).size.width / 3,
+          child: Row(
+            children: [
+              Icon(icon, color: iconColor),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
           ),
         ),
         Expanded(
-          child: Text(': $value', style: const TextStyle(fontSize: 17)),
+          child: Text(
+            ': $value',
+            style: const TextStyle(fontSize: 18),
+          ),
         ),
+        if (showEditIcon)
+          InkWell(
+            onTap: onEditPressed,
+            child: const Icon(Icons.edit),
+          ),
       ],
     );
   }
